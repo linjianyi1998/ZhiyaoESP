@@ -115,6 +115,12 @@ void ZYInstallCrashHandler(void) {
 
 NSArray<NSDictionary *> *ZYChangeLog(void) {
     return @[
+        @{ @"ver": @"v1.1.3", @"date": @"2026-12-16", @"title": @"沙盒配置", @"items": @[
+            @"配置改为读沙盒 Documents 下的 plist",
+            @"首次启动自动生成可编辑模板",
+            @"无需注入器附带 ZYOffsets.plist",
+            @"Filza 直接改文档即可调偏移与 stage",
+        ]},
         @{ @"ver": @"v1.1.2", @"date": @"2026-12-16", @"title": @"崩溃定位", @"items": @[
             @"启动日志细化到每一步控件",
             @"内置崩溃堆栈捕获写入日志",

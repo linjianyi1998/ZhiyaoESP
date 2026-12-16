@@ -1,9 +1,16 @@
 //
 //  ZYConfig.mm
-//  知遥·王者透视
+//  知遥·王者透视 —— 配置读取（v1.1.3 起优先读沙盒 Documents/ZYOffsets.plist）
+//
+//  配置查找顺序：
+//    1) $HOME/Documents/ZYOffsets.plist   （首次启动自动生成模板，用 Filza 直接编辑）
+//    2) $HOME/Library/ZYOffsets.plist
+//    3) .app/ZYOffsets.plist              （注入器/整包 IPA 时附带）
+//  巨魔注入器只能注入 dylib、不能注入 plist，所以默认走沙盒路径。
 //
 
 #import "ZYConfig.h"
+#import "ZYLog.h"
 #import <Foundation/Foundation.h>
 #include <string.h>
 
@@ -40,13 +47,81 @@ static void ZYConfigFactory(ZYOffsets *o) {
     o->stage = 0;
 }
 
+// 用当前（默认）参数生成可编辑模板
+static NSDictionary *ZYTemplateFromOffsets(const ZYOffsets *o) {
+    return @{
+        @"imageName": [NSString stringWithUTF8String:o->imageName] ?: @"UnityFramework",
+        @"patLocalPlayer": [NSString stringWithUTF8String:o->patLocalPlayer] ?: @"",
+        @"patHeroList": [NSString stringWithUTF8String:o->patHeroList] ?: @"",
+        @"patMatrix": [NSString stringWithUTF8String:o->patMatrix] ?: @"",
+
+        @"off_listStart": @(o->off_listStart),
+        @"off_listStride": @(o->off_listStride),
+        @"off_listCount": @(o->off_listCount),
+        @"maxEntities": @(o->maxEntities),
+        @"off_heroPtr": @(o->off_heroPtr),
+        @"heroSlotIsPtr": @(o->heroSlotIsPtr),
+
+        @"off_pos": @(o->off_pos),
+        @"off_hp": @(o->off_hp),
+        @"off_hpMax": @(o->off_hpMax),
+        @"off_team": @(o->off_team),
+        @"off_heroId": @(o->off_heroId),
+        @"off_teamLocal": @(o->off_teamLocal),
+        @"blockSize": @(o->blockSize),
+
+        @"matrixRowMajor": @(o->matrixRowMajor),
+        @"flipY": @(o->flipY),
+        @"entityHeight": @(o->entityHeight),
+
+        @"demoMode": @(o->demoMode),
+        @"autostart": @(o->autostart),
+        @"stage": @(o->stage),
+    };
+}
+
+static NSString *ZYConfigResolvePath(void) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *home = NSHomeDirectory();
+    if (home.length == 0) return nil;
+
+    NSString *docs = [home stringByAppendingPathComponent:@"Documents"];
+    NSString *docPath = [docs stringByAppendingPathComponent:@"ZYOffsets.plist"];
+    if ([fm fileExistsAtPath:docPath]) return docPath;
+
+    NSString *libPath = [home stringByAppendingPathComponent:@"Library/ZYOffsets.plist"];
+    if ([fm fileExistsAtPath:libPath]) return libPath;
+
+    NSString *bundled = [[NSBundle mainBundle] pathForResource:@"ZYOffsets" ofType:@"plist"];
+    if (bundled) return bundled;
+
+    // 首次运行：在沙盒 Documents 生成一份模板，方便用 Filza 直接改
+    if (![fm fileExistsAtPath:docs]) {
+        [fm createDirectoryAtPath:docs withIntermediateDirectories:YES attributes:nil error:nil];
+    }
+    NSDictionary *tpl = ZYTemplateFromOffsets(&gZYOff);
+    if ([tpl writeToFile:docPath atomically:YES]) {
+        ZYBootMark("config: template created at %s", docPath.UTF8String ?: "?");
+        return docPath;
+    }
+    return nil;
+}
+
 void ZYConfigLoad(void) {
     ZYConfigFactory(&gZYOff);
 
-    NSString *path = [[NSBundle mainBundle] pathForResource:@"ZYOffsets" ofType:@"plist"];
-    if (!path) return;
+    NSString *path = ZYConfigResolvePath();
+    if (!path) {
+        ZYBootMark("config: no plist, using built-in defaults");
+        return;
+    }
+    ZYBootMark("config file: %s", path.UTF8String ?: "?");
+
     NSDictionary *d = [NSDictionary dictionaryWithContentsOfFile:path];
-    if (![d isKindOfClass:[NSDictionary class]]) return;
+    if (![d isKindOfClass:[NSDictionary class]]) {
+        ZYBootMark("config: plist parse failed, using defaults");
+        return;
+    }
 
 #define ZY_STR(key) \
     do { id _v = d[@#key]; if ([_v isKindOfClass:[NSString class]]) { \
@@ -100,4 +175,5 @@ void ZYConfigLoad(void) {
     if (gZYOff.blockSize == 0) gZYOff.blockSize = 0x400;
     if (gZYOff.entityHeight <= 0.1f || gZYOff.entityHeight > 10.0f) gZYOff.entityHeight = 1.75f;
     gZYOff.autostart = gZYOff.autostart ? 1u : 0u;
+    if (gZYOff.stage > 3) gZYOff.stage = 0;
 }

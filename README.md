@@ -12,7 +12,7 @@
 | --- | --- |
 | 可视化悬浮窗 | 毛玻璃圆角面板，可拖动、可收起为悬浮球「遥」，四标签页：**功能 / 日志 / 抓取 / 关于** |
 | 功能页 | 总开关、方框透视、射线、血量条、距离显示、英雄编号、显示队友；滑杆：视野范围、方框线宽；演示模式；恢复默认 |
-| 更新日志页 | 版本时间线卡片（v1.1.2 → v0.1.0），带圆点列表 |
+| 更新日志页 | 版本时间线卡片（v1.1.3 → v0.1.0），带圆点列表 |
 | 抓取页 | v1.1.0 新增：环境报告、① 站立采样、② 移动抓取、③ 指针回溯、报告预览与一键复制 |
 | 关于页 | 作者「知遥」头像 / 简介 / GitHub 链接 / 版本信息 / 免责声明 |
 | 地图透视 | 后台 30Hz 采样 + 60Hz `CADisplayLink` 绘制；世界坐标 → 屏幕投影；四角框、射线、血量条、距离、编号；敌方红色、队友绿色、自己橙色 |
@@ -119,6 +119,12 @@ python3 scripts/inject_dylib.py game.ipa ZhiyaoESP.dylib out.ipa --plist ZYOffse
 ---
 
 ## 五、偏移配置 `ZYOffsets.plist`
+
+> **v1.1.3 起配置优先读沙盒**（巨魔注入器只能注入 dylib、不能注入 plist）：
+> `$HOME/Documents/ZYOffsets.plist`，即游戏沙盒 `/var/mobile/Containers/Data/Application/<UUID>/Documents/ZYOffsets.plist`，用 **Filza 可直接编辑**。
+> 查找顺序：`Documents/ZYOffsets.plist` → `Library/ZYOffsets.plist` → `.app/ZYOffsets.plist`（整包 IPA 时附带）。
+> 三处都没有时，首次启动会在 `Documents/` 自动生成一份默认模板（XML plist，含全部键）。
+> 改完不需要重新注入，**重启游戏**即生效。
 
 `.app` 根目录下的 `ZYOffsets.plist` 会覆盖源码默认值。**未填写 `patHeroList` 时自动进入演示模式**，可先验证 UI。
 
@@ -285,4 +291,4 @@ iPhone：设置 → 隐私与安全性 → 分析与改进 → 分析数据 → 
 
 ---
 
-**作者：知遥 · GitHub [@linjianyi1998](https://github.com/linjianyi1998) · v1.1.2 (20261216)**
+**作者：知遥 · GitHub [@linjianyi1998](https://github.com/linjianyi1998) · v1.1.3 (20261216)**
