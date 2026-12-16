@@ -243,6 +243,10 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     NSString *status;
     if (snap->demo) {
         status = @"演示模式";
+    } else if (snap->live) {
+        status = snap->ok ? [NSString stringWithFormat:@"实时扫描 · 目标 %ld  FPS %ld",
+                             (long)drawn, (long)self.fps]
+                          : @"实时扫描中…";
     } else if (snap->ok) {
         status = [NSString stringWithFormat:@"目标 %ld  FPS %ld", (long)drawn, (long)self.fps];
     } else {
@@ -271,7 +275,9 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     [line drawAtPoint:CGPointMake(12.0 + 25.0, top + 5.5) withAttributes:attrs];
 
     if (!snap->ok && !snap->demo) {
-        NSString *hint = @"未检测到透视数据\n请在 ZYOffsets.plist 中配置特征码与偏移";
+        NSString *hint = snap->live
+            ? @"正在扫描内存定位 VP 矩阵与节点数组…\n进入对局 / 训练营后会自动出框（每 8 秒重试一次）"
+            : @"未检测到透视数据\n请在 ZYOffsets.plist 中配置特征码与偏移";
         NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
         ps.alignment = NSTextAlignmentCenter;
         ps.lineSpacing = 5.0;

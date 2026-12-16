@@ -115,6 +115,13 @@ void ZYInstallCrashHandler(void) {
 
 NSArray<NSDictionary *> *ZYChangeLog(void) {
     return @[
+        @{ @"ver": @"v1.3.0", @"date": @"2026-12-17", @"title": @"实时透视", @"items": @[
+            @"无需特征码：自动扫描 VP 矩阵与节点数组",
+            @"节点坐标在 ptr+0x38，逐个投影绘制方框",
+            @"默认只画活动节点，屏幕位置去重",
+            @"离屏幕中心最近的目标标记为本地英雄",
+            @"新增 liveScan / espNodeAll 开关",
+        ]},
         @{ @"ver": @"v1.2.0", @"date": @"2026-12-16", @"title": @"字节级差分", @"items": @[
             @"① 改为整段内存镜像（zy_raw.bin）",
             @"② 改为逐字节差分，不假设 float 坐标",

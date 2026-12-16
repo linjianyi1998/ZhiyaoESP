@@ -8,6 +8,7 @@
 #import "ZYMemory.h"
 #import "ZYSettings.h"
 #import "ZYLog.h"
+#import "ZYLive.h"
 
 #import <os/lock.h>
 #import <dispatch/dispatch.h>
@@ -126,6 +127,8 @@ static ZYProj ZYProject(const float *m, bool rowMajor, ZYVec3 p) {
 
     if (snap.demo) {
         [self sampleDemo:&snap screen:screen];
+    } else if (gZYOff.liveScan && gZYOff.patHeroList[0] == 0 && gZYOff.patMatrix[0] == 0) {
+        [[ZYLive shared] sample:&snap screen:screen];
     } else {
         [self sampleReal:&snap screen:screen];
     }

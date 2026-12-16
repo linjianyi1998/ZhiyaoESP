@@ -33,6 +33,7 @@ struct ZYEntity {
 struct ZYSnapshot {
     bool ok;
     bool demo;
+    bool live;       // 实时扫描模式（无需特征码）
     int64_t tick;
     int localTeam;
     CGSize screen;
@@ -40,7 +41,8 @@ struct ZYSnapshot {
     std::vector<ZYEntity> entities;
 
     ZYSnapshot()
-        : ok(false), demo(false), tick(0), localTeam(-1), screen(CGSizeZero), sampleMs(0) {}
+        : ok(false), demo(false), live(false), tick(0), localTeam(-1),
+          screen(CGSizeZero), sampleMs(0) {}
 };
 
 @interface ZYGame : NSObject

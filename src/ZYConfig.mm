@@ -46,6 +46,8 @@ static void ZYConfigFactory(ZYOffsets *o) {
     o->autostart = 1;
     o->stage = 0;
     o->probeAllRegions = 0;
+    o->liveScan = 1;
+    o->espNodeAll = 0;
 }
 
 // 用当前（默认）参数生成可编辑模板
@@ -79,6 +81,8 @@ static NSDictionary *ZYTemplateFromOffsets(const ZYOffsets *o) {
         @"autostart": @(o->autostart),
         @"stage": @(o->stage),
         @"probeAllRegions": @(o->probeAllRegions),
+        @"liveScan": @(o->liveScan),
+        @"espNodeAll": @(o->espNodeAll),
     };
 }
 
@@ -164,6 +168,8 @@ void ZYConfigLoad(void) {
     ZY_U32(autostart);
     ZY_U32(stage);
     ZY_U32(probeAllRegions);
+    ZY_U32(liveScan);
+    ZY_U32(espNodeAll);
 
     {
         id _v = d[@"demoMode"];
@@ -179,4 +185,6 @@ void ZYConfigLoad(void) {
     if (gZYOff.entityHeight <= 0.1f || gZYOff.entityHeight > 10.0f) gZYOff.entityHeight = 1.75f;
     gZYOff.autostart = gZYOff.autostart ? 1u : 0u;
     if (gZYOff.stage > 3) gZYOff.stage = 0;
+    gZYOff.liveScan = gZYOff.liveScan ? 1u : 0u;
+    gZYOff.espNodeAll = gZYOff.espNodeAll ? 1u : 0u;
 }

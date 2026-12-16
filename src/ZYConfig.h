@@ -12,7 +12,7 @@
 #include <stddef.h>
 
 #define ZY_NAME     @"知遥·王者透视"
-#define ZY_VERSION  @"1.2.0"
+#define ZY_VERSION  @"1.3.0"
 #define ZY_BUILD    @"20261216"
 #define ZY_AUTHOR   @"知遥"
 #define ZY_GITHUB   @"linjianyi1998"
@@ -57,6 +57,10 @@ typedef struct ZYOffsets {
 
     // ---- 抓取工具 ----
     uint32_t probeAllRegions;   // 0 = 只扫 libmalloc 区域（默认，噪声小）；1 = 扫全部可写区域（含 Metal/IOAccelerator 缓冲）
+
+    // ---- 实时扫描模式（v1.3.0）----
+    uint32_t liveScan;          // 1 = 未配置特征码时自动扫描 VP 矩阵 + 节点数组并绘制（默认）；0 = 关闭
+    uint32_t espNodeAll;        // 0 = 只画 state==2.0 的活动节点（默认）；1 = 画所有节点
 } ZYOffsets;
 
 extern ZYOffsets gZYOff;

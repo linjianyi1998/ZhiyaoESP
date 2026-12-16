@@ -42,6 +42,8 @@
     self.teammates = NO;
     if (gZYOff.demoMode >= 0) {
         self.demo = (gZYOff.demoMode != 0);
+    } else if (gZYOff.liveScan && gZYOff.patHeroList[0] == 0 && gZYOff.patMatrix[0] == 0) {
+        self.demo = NO;   // v1.3.0：实时扫描模式优先于演示模式
     } else {
         self.demo = (gZYOff.patHeroList[0] == 0);
     }
@@ -58,6 +60,13 @@
     self.heroLabel = [_ud boolForKey:@"zy.heroLabel"];
     self.teammates = [_ud boolForKey:@"zy.teammates"];
     self.demo = [_ud boolForKey:@"zy.demo"];
+    // v1.3.0：首次升级到实时扫描模式时，自动关闭演示模式（之后尊重用户开关）
+    NSString *ack = [_ud stringForKey:@"zy.liveAck"];
+    if (gZYOff.liveScan && gZYOff.patHeroList[0] == 0 && gZYOff.patMatrix[0] == 0 &&
+        ![ack isEqualToString:ZY_VERSION]) {
+        self.demo = NO;
+        [_ud setObject:ZY_VERSION forKey:@"zy.liveAck"];
+    }
     self.maxDist = [_ud doubleForKey:@"zy.maxDist"];
     self.lineWidth = [_ud doubleForKey:@"zy.lineWidth"];
     if (self.maxDist < 5.0) self.maxDist = 60.0;

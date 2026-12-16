@@ -2,53 +2,57 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>imageName</key>
-	<string>UnityFramework</string>
-	<key>patLocalPlayer</key>
-	<string></string>
-	<key>patHeroList</key>
-	<string></string>
-	<key>patMatrix</key>
-	<string></string>
-	<key>off_listStart</key>
+	<key>autostart</key>
+	<integer>1</integer>
+	<key>blockSize</key>
+	<integer>1024</integer>
+	<key>demoMode</key>
+	<integer>-1</integer>
+	<key>entityHeight</key>
+	<real>1.75</real>
+	<key>espNodeAll</key>
 	<integer>0</integer>
-	<key>off_listStride</key>
-	<integer>8</integer>
-	<key>off_listCount</key>
-	<integer>0</integer>
-	<key>maxEntities</key>
-	<integer>12</integer>
-	<key>off_heroPtr</key>
+	<key>flipY</key>
 	<integer>0</integer>
 	<key>heroSlotIsPtr</key>
 	<integer>1</integer>
-	<key>off_pos</key>
+	<key>imageName</key>
+	<string>UnityFramework</string>
+	<key>liveScan</key>
+	<integer>1</integer>
+	<key>matrixRowMajor</key>
+	<integer>0</integer>
+	<key>maxEntities</key>
+	<integer>12</integer>
+	<key>off_heroId</key>
+	<integer>32</integer>
+	<key>off_heroPtr</key>
 	<integer>0</integer>
 	<key>off_hp</key>
 	<integer>16</integer>
 	<key>off_hpMax</key>
 	<integer>20</integer>
+	<key>off_listCount</key>
+	<integer>0</integer>
+	<key>off_listStart</key>
+	<integer>0</integer>
+	<key>off_listStride</key>
+	<integer>8</integer>
+	<key>off_pos</key>
+	<integer>0</integer>
 	<key>off_team</key>
 	<integer>24</integer>
-	<key>off_heroId</key>
-	<integer>32</integer>
 	<key>off_teamLocal</key>
 	<integer>24</integer>
-	<key>matrixRowMajor</key>
-	<integer>0</integer>
-	<key>flipY</key>
-	<integer>0</integer>
-	<key>entityHeight</key>
-	<real>1.75</real>
-	<key>blockSize</key>
-	<integer>1024</integer>
-	<key>demoMode</key>
-	<integer>-1</integer>
-	<key>autostart</key>
-	<integer>1</integer>
-	<key>stage</key>
-	<integer>0</integer>
+	<key>patHeroList</key>
+	<string></string>
+	<key>patLocalPlayer</key>
+	<string></string>
+	<key>patMatrix</key>
+	<string></string>
 	<key>probeAllRegions</key>
+	<integer>0</integer>
+	<key>stage</key>
 	<integer>0</integer>
 </dict>
 </plist>
