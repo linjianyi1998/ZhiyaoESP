@@ -91,7 +91,8 @@ ldid -S ZhiyaoESP.dylib
 ## 四、注入 IPA（两种方式）
 
 > 你的 iPhone 14 Pro / iOS 16.4.1 没有越狱，推荐 **TrollStore 2** 安装注入后的 IPA。  
-> 需要自备王者荣耀 IPA（建议使用已解密的 IPA；App Store 原版 IPA 头部未加密也可注入，但部分加固/分片版本可能失败）。
+> ⚠ **必须使用已解密（破壳，cryptid=0）的 IPA**。App Store 原版 IPA 的代码页是 FairPlay 加密的（cryptid=1），一旦注入 dylib 并重签名，系统无法解密代码页，会在启动画面/Logo 之后直接闪退。  
+> 注入前可先自检：`python3 scripts/check_ipa_encrypt.py 王者荣耀.ipa`（输出 `cryptid=0` 才可注入）。
 
 ### 方式 A：GitHub Actions 一键注入（推荐）
 
