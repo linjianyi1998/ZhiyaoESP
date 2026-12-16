@@ -48,5 +48,7 @@
 	<integer>1</integer>
 	<key>stage</key>
 	<integer>0</integer>
+	<key>probeAllRegions</key>
+	<integer>0</integer>
 </dict>
 </plist>

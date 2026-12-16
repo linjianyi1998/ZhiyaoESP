@@ -1,7 +1,14 @@
 //
 //  ZYProbe.mm
-//  知遥·王者透视 —— 内存抓取工具
+//  知遥·王者透视 —— 内存抓取工具 v1.1.5
 //  Author: 知遥 (@linjianyi1998)
+//
+//  v1.1.5 改动要点（针对真机第一次抓取的实测反馈）：
+//    * 基线样本改为写入 Documents/zy_base.bin，不再占用进程内存，去掉 80 万上限的早期截断
+//    * 默认只扫 libmalloc 区域（VM_MEMORY_MALLOC*），跳过 Metal/IOAccelerator 等大量等值浮点缓冲
+//    * 候选过滤：剔除「全等」与「等差数列」浮点串（着色器/顶点缓冲的典型形态）
+//    * 评分改为偏向真实血量区间（hpMax 300~50000、已掉血、整数上限）
+//    * 报告补充覆盖范围（first/last 地址）与区域 user_tag 统计
 //
 
 #import "ZYProbe.h"
@@ -17,6 +24,7 @@
 #include <vector>
 #include <string>
 #include <utility>
+#include <map>
 #include <algorithm>
 #include <math.h>
 #include <stdio.h>
@@ -30,12 +38,13 @@
 namespace {
 
 const size_t kChunk = 4 * 1024 * 1024;
-const size_t kMaxRegion = 0x40000000ull;   // 跳过 > 1GB 的超大映射
-const size_t kSnapshotCap = 800000;
+const size_t kMaxRegion = 0x40000000ull;      // 跳过 > 1GB 的超大映射
+const size_t kSnapshotCap = 10000000;         // 基线样本上限（落盘，约 240MB）
+const size_t kMovedCap = 400000;              // ② 移动候选上限
 
-const int kWindowBack = 0x60;              // 展示/转储窗口: -0x60 .. +0x1E0
+const int kWindowBack = 0x60;                 // 展示/转储窗口: -0x60 .. +0x1E0
 const int kWindowLen = 0x240;
-const int kScoreBack = 0x100;              // 评分窗口: -0x100 .. +0x300
+const int kScoreBack = 0x100;                 // 评分窗口: -0x100 .. +0x300
 const int kScoreLen = 0x400;
 
 const int kMaxDump = 12;
@@ -68,6 +77,7 @@ struct ZYPtrHit {
 struct ZYRegion {
     uintptr_t addr;
     size_t size;
+    uint32_t tag;
 };
 
 struct ZYScoreResult {
@@ -78,6 +88,10 @@ struct ZYScoreResult {
     int hasTeam, teamNear, teamVal, teamRel;
     int hasId, idVal, idRel;
 };
+
+inline double MB(size_t bytes) {
+    return (double)bytes / (1024.0 * 1024.0);
+}
 
 // 浮点三元组是否像"坐标"
 inline bool ValidPos(float x, float y, float z, bool loose) {
@@ -91,12 +105,46 @@ inline bool ValidPos(float x, float y, float z, bool loose) {
     return true;
 }
 
-// 枚举可读可写、不可执行的区域（堆 / __DATA / 栈）
-std::vector<ZYRegion> CollectWritableRegions() {
+// 剔除等值块 / 等差数列（顶点缓冲、着色器常量、插值表等）
+inline bool RejectPattern(const uint8_t *b, size_t off, size_t want, float x, float y, float z) {
+    if (x == y && y == z) return true;
+    if (off >= 4 && off + 16 <= want) {
+        float a0, a3;
+        memcpy(&a0, b + off - 4, 4);
+        memcpy(&a3, b + off + 12, 4);
+        float d0 = x - a0;
+        float d1 = y - x;
+        float d2 = z - y;
+        float d3 = a3 - z;
+        float eps = 1e-4f * (1.0f + fabsf(x) + fabsf(y) + fabsf(z) + fabsf(a0) + fabsf(a3));
+        if (fabsf(d1 - d2) <= eps && fabsf(d2 - d3) <= eps) return true;
+        if (fabsf(d0 - d1) <= eps && fabsf(d1 - d2) <= eps) return true;
+    }
+    return false;
+}
+
+inline bool IsMallocTag(uint32_t tag) {
+    switch (tag) {
+        case VM_MEMORY_MALLOC:
+        case VM_MEMORY_MALLOC_SMALL:
+        case VM_MEMORY_MALLOC_LARGE:
+        case VM_MEMORY_MALLOC_HUGE:
+        case VM_MEMORY_SBRK:
+        case VM_MEMORY_REALLOC:
+        case VM_MEMORY_MALLOC_TINY:
+        case VM_MEMORY_MALLOC_MEDIUM:
+            return true;
+        default:
+            return false;
+    }
+}
+
+// 枚举可读可写、不可执行的区域（堆 / __DATA / 栈），附带 user_tag
+std::vector<ZYRegion> CollectWritableRegions(std::map<uint32_t, std::pair<int, double> > *hist) {
     std::vector<ZYRegion> out;
     vm_address_t addr = 0;
     natural_t depth = 0;
-    for (int guard = 0; guard < 200000; guard++) {
+    for (int guard = 0; guard < 400000; guard++) {
         vm_size_t size = 0;
         vm_region_submap_info_data_64_t info;
         mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
@@ -119,7 +167,13 @@ std::vector<ZYRegion> CollectWritableRegions() {
             ZYRegion rg;
             rg.addr = (uintptr_t)addr;
             rg.size = (size_t)size;
+            rg.tag = (uint32_t)info.user_tag;
             out.push_back(rg);
+            if (hist) {
+                std::pair<int, double> &slot = (*hist)[rg.tag];
+                slot.first += 1;
+                slot.second += MB(rg.size);
+            }
         }
         addr += size;
         depth = 0;
@@ -203,9 +257,12 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
         if (!isfinite(f1) || !isfinite(f2)) continue;
         if (f1 < 0.0f || f2 < 10.0f || f2 > 200000.0f) continue;
         if (f1 > f2 * 1.005f) continue;
+
         int sc = 4;
-        if (fabsf(f2 - roundf(f2)) < 0.02f) sc += 2;   // 上限多为整数
-        if (fabsf(f1 - f2) < 0.01f) sc += 2;           // 满血
+        if (fabsf(f2 - roundf(f2)) < 0.02f) sc += 1;            // 上限是整数
+        if (f2 >= 300.0f && f2 <= 50000.0f) sc += 2;           // 英雄/小兵血量区间
+        else if (f2 >= 50.0f) sc += 1;
+        if (f1 < f2 * 0.98f) sc += 1;                          // 已掉血
         if (sc > bestHp) {
             bestHp = sc;
             r.hasHp = 1;
@@ -215,7 +272,6 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
         }
     }
 
-    bool teamAny = false;
     for (int i = 0; i + 4 <= len; i += 4) {
         int32_t iv;
         memcpy(&iv, win + i, 4);
@@ -233,9 +289,6 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
                 r.teamNear = 0;
                 r.teamVal = iv;
                 r.teamRel = rel;
-                teamAny = true;
-            } else if (teamAny) {
-                // 保留第一个远处的值即可
             }
         } else if (iv >= 3 && iv <= 2000) {
             if (r.hasHp && abs(rel - r.hpRel) <= 0x80 && !r.hasId) {
@@ -251,8 +304,6 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
         if (r.teamNear) score += 2;
         else if (r.hasTeam) score += 1;
         if (r.hasId) score += 1;
-    } else if (r.hasTeam) {
-        score += 0;
     }
     r.score = score;
     return r;
@@ -261,10 +312,13 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
 } // namespace
 
 @implementation ZYProbe {
-    std::vector<ZYPosCand> _cands;
+    std::string _basePath;
+    size_t _baseCount;
+    uint64_t _baseFirst;
+    uint64_t _baseLast;
+    bool _loose;
     std::vector<ZYMoved> _moved;
     std::vector<uintptr_t> _topAddrs;
-    bool _loose;
     dispatch_queue_t _q;
 }
 
@@ -281,6 +335,9 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
 - (instancetype)init {
     if ((self = [super init])) {
         _loose = false;
+        _baseCount = 0;
+        _baseFirst = 0;
+        _baseLast = 0;
         _lastReport = @"";
         _q = dispatch_queue_create("com.zhiyao.esp.probe", DISPATCH_QUEUE_SERIAL);
     }
@@ -296,10 +353,16 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
 - (void)clearReport {
     if (self.busy) return;
     self.lastReport = @"";
-    _cands.clear();
+    if (!_basePath.empty()) {
+        remove(_basePath.c_str());
+    }
+    _basePath.clear();
+    _baseCount = 0;
+    _baseFirst = 0;
+    _baseLast = 0;
+    _loose = false;
     _moved.clear();
     _topAddrs.clear();
-    _loose = false;
 }
 
 #pragma mark - 环境报告
@@ -334,6 +397,9 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
             NSString *zedBuild = ZY_BUILD;
             snprintf(line, sizeof(line), "dylib=%s v%s build=%s\n", zedName.UTF8String, zedVer.UTF8String, zedBuild.UTF8String);
             rep += line;
+            snprintf(line, sizeof(line), "probe: mallocOnly=%d allRegions=%u\n",
+                     gZYOff.probeAllRegions ? 0 : 1, gZYOff.probeAllRegions);
+            rep += line;
 
             int appImages = 0;
             int otherImages = 0;
@@ -363,14 +429,30 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
             snprintf(line, sizeof(line), "images: app=%d other=%d total=%u\n", appImages, otherImages, n);
             rep += line;
 
-            // 可写区域概览
-            auto regions = CollectWritableRegions();
-            double mb = 0;
-            for (const auto &rg : regions) mb += (double)rg.size / (1024.0 * 1024.0);
-            snprintf(line, sizeof(line), "writable_regions=%zu total=%.1fMB\n", regions.size(), mb);
+            std::map<uint32_t, std::pair<int, double> > hist;
+            auto regions = CollectWritableRegions(&hist);
+            double total = 0, mallocMB = 0;
+            for (const auto &rg : regions) {
+                total += MB(rg.size);
+                if (IsMallocTag(rg.tag)) mallocMB += MB(rg.size);
+            }
+            snprintf(line, sizeof(line), "writable_regions=%zu total=%.1fMB malloc_tags=%.1fMB\n",
+                     regions.size(), total, mallocMB);
             rep += line;
 
-            // 是否有目标模块
+            std::vector<std::pair<uint32_t, std::pair<int, double> > > items(hist.begin(), hist.end());
+            std::sort(items.begin(), items.end(), [](const std::pair<uint32_t, std::pair<int, double> > &a,
+                                                     const std::pair<uint32_t, std::pair<int, double> > &b) {
+                return a.second.second > b.second.second;
+            });
+            rep += "writable tag histogram (tag:count/MB):\n";
+            for (size_t i = 0; i < items.size() && i < 12; i++) {
+                snprintf(line, sizeof(line), "  tag=%-3u regions=%-4d %.1fMB%s\n",
+                         items[i].first, items[i].second.first, items[i].second.second,
+                         IsMallocTag(items[i].first) ? "  [malloc]" : "");
+                rep += line;
+            }
+
             bool hasUF = ZYMem::imageBase("UnityFramework") != 0;
             uintptr_t mainBase = (uintptr_t)_dyld_get_image_header(0);
             snprintf(line, sizeof(line), "module UnityFramework=%d image0=0x%llx\n", hasUF ? 1 : 0,
@@ -378,8 +460,8 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
             rep += line;
 
             NSString *repText = [NSString stringWithUTF8String:rep.c_str()];
-            NSString *summary = [NSString stringWithFormat:@"环境报告完成：应用内镜像 %d 个，可写区域 %zu 个 / %.0f MB",
-                                 appImages, regions.size(), mb];
+            NSString *summary = [NSString stringWithFormat:@"环境报告完成：应用内镜像 %d 个，可写区域 %zu 个 / %.0f MB（malloc %.0f MB）",
+                                 appImages, regions.size(), total, mallocMB];
             __weak ZYProbe *weakSelf = ws;
             dispatch_async(dispatch_get_main_queue(), ^{
                 ZYProbe *ss = weakSelf;
@@ -404,24 +486,59 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
     dispatch_async(_q, ^{
         @autoreleasepool {
             CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
-            std::vector<ZYPosCand> list;
-            list.reserve(65536);
+            bool mallocOnly = (gZYOff.probeAllRegions == 0);
+            NSString *docs = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents"];
+            NSString *path = [docs stringByAppendingPathComponent:@"zy_base.bin"];
+            const char *cpath = path.fileSystemRepresentation;
+            if (!cpath) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    ZYProbe *ss = ws;
+                    if (!ss) return;
+                    ss.busy = NO;
+                    if (completion) completion(@"① 无法确定沙盒路径");
+                });
+                return;
+            }
+
+            size_t total = 0;
+            uint64_t first = 0, last = 0;
             int regionCount = 0;
-            double scanned = 0.0;
-            bool capped = false;
-            bool looseMode = false;
+            double scanned = 0, skipped = 0;
+            bool capped = false, looseMode = false;
 
             for (int pass = 0; pass < 2; pass++) {
                 bool useLoose = (pass == 1);
-                list.clear();
+                FILE *fp = fopen(cpath, "wb");
+                if (!fp) {
+                    dispatch_async(dispatch_get_main_queue(), ^{
+                        ZYProbe *ss = ws;
+                        if (!ss) return;
+                        ss.busy = NO;
+                        if (completion) completion(@"① 无法写入 Documents/zy_base.bin");
+                    });
+                    return;
+                }
+                setvbuf(fp, NULL, _IOFBF, 1 << 20);
+
+                total = 0;
+                first = 0;
+                last = 0;
                 regionCount = 0;
-                scanned = 0.0;
+                scanned = 0;
+                skipped = 0;
                 capped = false;
-                std::vector<uint8_t> buf(kChunk + 16);
-                auto regions = CollectWritableRegions();
+
+                std::vector<uint8_t> buf(kChunk + 32);
+                std::map<uint32_t, std::pair<int, double> > hist;
+                auto regions = CollectWritableRegions(&hist);
+
                 for (const auto &rg : regions) {
+                    if (mallocOnly && !IsMallocTag(rg.tag)) {
+                        skipped += MB(rg.size);
+                        continue;
+                    }
                     regionCount++;
-                    scanned += (double)rg.size / (1024.0 * 1024.0);
+                    scanned += MB(rg.size);
                     uintptr_t p = rg.addr;
                     uintptr_t end = rg.addr + rg.size;
                     while (p + 12 <= end) {
@@ -439,11 +556,17 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
                             memcpy(&y, b + off + 4, 4);
                             memcpy(&z, b + off + 8, 4);
                             if (!ValidPos(x, y, z, useLoose)) continue;
+                            if (RejectPattern(b, off, want, x, y, z)) continue;
                             ZYPosCand c;
                             c.addr = (uint64_t)(p + off);
-                            c.x = x; c.y = y; c.z = z;
-                            list.push_back(c);
-                            if (list.size() >= kSnapshotCap) {
+                            c.x = x;
+                            c.y = y;
+                            c.z = z;
+                            fwrite(&c, sizeof(c), 1, fp);
+                            if (total == 0) first = c.addr;
+                            last = c.addr;
+                            total++;
+                            if (total >= kSnapshotCap) {
                                 capped = true;
                                 break;
                             }
@@ -453,27 +576,33 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
                     }
                     if (capped) break;
                 }
+                fclose(fp);
                 looseMode = useLoose;
-                if (list.size() >= 120 || pass == 1) break;
+                if (total >= 120 || pass == 1) break;
             }
 
             double secs = CFAbsoluteTimeGetCurrent() - t0;
-            self->_cands.swap(list);
+            self->_basePath = cpath;
+            self->_baseCount = total;
+            self->_baseFirst = first;
+            self->_baseLast = last;
             self->_loose = looseMode;
             self->_moved.clear();
             self->_topAddrs.clear();
 
-            char line[256];
+            char line[320];
             std::string rep = "\n==== [1] 站立采样 ====\n";
             snprintf(line, sizeof(line),
-                     "regions=%d scanned=%.1fMB candidates=%zu capped=%d bounds=%s cost=%.2fs\n",
-                     regionCount, scanned, self->_cands.size(), capped ? 1 : 0,
-                     looseMode ? "loose" : "strict", secs);
+                     "regions=%d scanned=%.1fMB skipped=%.1fMB candidates=%zu capped=%d bounds=%s cost=%.2fs\n",
+                     regionCount, scanned, skipped, total, capped ? 1 : 0, looseMode ? "loose" : "strict", secs);
+            rep += line;
+            snprintf(line, sizeof(line), "coverage first=0x%llx last=0x%llx\n",
+                     (unsigned long long)first, (unsigned long long)last);
             rep += line;
 
             NSString *boundsName = looseMode ? @"宽松范围" : @"标准范围";
             NSString *summary = [NSString stringWithFormat:@"① 采样完成：候选 %zu 个（%@，%d 区域 / %.0f MB，%.2fs）%@",
-                                 self->_cands.size(), boundsName, regionCount, scanned, secs,
+                                 total, boundsName, regionCount, scanned, secs,
                                  capped ? @"（达上限）" : @""];
             NSString *repText = [NSString stringWithUTF8String:rep.c_str()];
             __weak ZYProbe *weakSelf = ws;
@@ -495,7 +624,7 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
         if (completion) completion(@"正在处理中，请稍候…");
         return;
     }
-    if (_cands.empty()) {
+    if (_baseCount == 0 || _basePath.empty()) {
         if (completion) completion(@"还没有基线数据，请先点击「① 站立采样」");
         return;
     }
@@ -507,11 +636,26 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
             bool loose = self->_loose;
             const float deltaCap = loose ? 30000.0f : 5000.0f;
 
-            std::vector<ZYMoved> moved;
-            moved.reserve(2048);
-            std::vector<uint8_t> scoreBuf(kScoreLen);
+            FILE *fp = fopen(self->_basePath.c_str(), "rb");
+            if (!fp) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    ZYProbe *ss = ws;
+                    if (!ss) return;
+                    ss.busy = NO;
+                    if (completion) completion(@"② 读取基线文件失败，请重新做「① 站立采样」");
+                });
+                return;
+            }
+            setvbuf(fp, NULL, _IOFBF, 1 << 20);
 
-            for (const ZYPosCand &c : self->_cands) {
+            std::vector<ZYMoved> moved;
+            moved.reserve(4096);
+            std::vector<uint8_t> scoreBuf(kScoreLen);
+            size_t baseline = self->_baseCount;
+            bool movedCapped = false;
+
+            ZYPosCand c;
+            while (fread(&c, sizeof(c), 1, fp) == 1) {
                 float cur[3];
                 if (!ZYMem::readBytes((uintptr_t)c.addr, cur, 12)) continue;
                 if (!ValidPos(cur[0], cur[1], cur[2], loose)) continue;
@@ -520,14 +664,35 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
                 float dz = cur[2] - c.z;
                 if (fabsf(dx) + fabsf(dz) < 0.08f) continue;   // 水平面无变化
                 if (fabsf(dx) > deltaCap || fabsf(dy) > deltaCap || fabsf(dz) > deltaCap) continue;
+                if (moved.size() >= kMovedCap) {
+                    movedCapped = true;
+                    break;
+                }
 
                 ZYMoved m;
                 memset(&m, 0, sizeof(m));
                 m.addr = c.addr;
-                m.dx = dx; m.dy = dy; m.dz = dz;
+                m.dx = dx;
+                m.dy = dy;
+                m.dz = dz;
 
                 uintptr_t sb = (uintptr_t)c.addr - (uintptr_t)kScoreBack;
                 if (ZYMem::readBytes(sb, scoreBuf.data(), kScoreLen)) {
+                    // 当前位置同样剔除等值/等差串
+                    const uint8_t *w = scoreBuf.data();
+                    float a0, a3;
+                    memcpy(&a0, w + kScoreBack - 4, 4);
+                    memcpy(&a3, w + kScoreBack + 12, 4);
+                    float d0 = cur[0] - a0;
+                    float d1 = cur[1] - cur[0];
+                    float d2 = cur[2] - cur[1];
+                    float d3 = a3 - cur[2];
+                    float eps = 1e-4f * (1.0f + fabsf(cur[0]) + fabsf(cur[1]) + fabsf(cur[2]) + fabsf(a0) + fabsf(a3));
+                    bool runLike = (cur[0] == cur[1] && cur[1] == cur[2]) ||
+                                   (fabsf(d1 - d2) <= eps && fabsf(d2 - d3) <= eps) ||
+                                   (fabsf(d0 - d1) <= eps && fabsf(d1 - d2) <= eps);
+                    if (runLike) continue;
+
                     ZYScoreResult sr = ScoreWindow(scoreBuf.data(), kScoreLen, kScoreBack);
                     m.score = sr.score;
                     m.hasHp = sr.hasHp;
@@ -544,6 +709,7 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
                 }
                 moved.push_back(m);
             }
+            fclose(fp);
 
             std::stable_sort(moved.begin(), moved.end(), [](const ZYMoved &a, const ZYMoved &b) {
                 return a.score > b.score;
@@ -551,7 +717,6 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
 
             double secs = CFAbsoluteTimeGetCurrent() - t0;
             size_t totalMoved = moved.size();
-            size_t totalCands = self->_cands.size();
             self->_moved.swap(moved);
             self->_topAddrs.clear();
             for (size_t i = 0; i < self->_moved.size() && i < (size_t)kTraceTop; i++) {
@@ -560,8 +725,8 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
 
             std::string rep = "\n==== [2] 移动抓取 ====\n";
             char line[384];
-            snprintf(line, sizeof(line), "baseline=%zu moved=%zu cost=%.2fs deltaCap=%.0f\n",
-                     totalCands, totalMoved, secs, deltaCap);
+            snprintf(line, sizeof(line), "baseline=%zu moved=%zu movedCapped=%d cost=%.2fs deltaCap=%.0f\n",
+                     baseline, totalMoved, movedCapped ? 1 : 0, secs, deltaCap);
             rep += line;
             rep += "# addr=坐标地址; d=相对基线的位移; hp@/team@/id@ 为相对 addr 的字节偏移; dump 起点=addr-0x60\n";
 
@@ -601,7 +766,7 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
             }
 
             NSString *summary = [NSString stringWithFormat:@"② 抓取完成：移动命中 %zu / 基线 %zu，报告约 %ld 字符，已附 top%zu 十六进制转储",
-                                 totalMoved, totalCands, (long)rep.size(), std::min(totalMoved, (size_t)kMaxDump)];
+                                 totalMoved, baseline, (long)rep.size(), std::min(totalMoved, (size_t)kMaxDump)];
             NSString *repText = [NSString stringWithUTF8String:rep.c_str()];
             __weak ZYProbe *weakSelf = ws;
             dispatch_async(dispatch_get_main_queue(), ^{
@@ -631,21 +796,22 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
     dispatch_async(_q, ^{
         @autoreleasepool {
             CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
-            std::vector<std::pair<uint64_t, uint64_t>> ranges;
+            std::vector<std::pair<uint64_t, uint64_t> > ranges;
             for (uintptr_t a : self->_topAddrs) {
                 uint64_t lo = (uint64_t)a - 0x400ull;
                 uint64_t hi = (uint64_t)a + 0x40ull;
                 ranges.push_back({lo, hi});
             }
-            std::vector<std::vector<ZYPtrHit>> hits(self->_topAddrs.size());
+            std::vector<std::vector<ZYPtrHit> > hits(self->_topAddrs.size());
             size_t total = 0;
             double scanned = 0.0;
 
             std::vector<uint8_t> buf(kChunk);
-            auto regions = CollectWritableRegions();
+            std::map<uint32_t, std::pair<int, double> > hist;
+            auto regions = CollectWritableRegions(&hist);
             for (const auto &rg : regions) {
                 if (total >= kTraceTotalCap) break;
-                scanned += (double)rg.size / (1024.0 * 1024.0);
+                scanned += MB(rg.size);
                 uintptr_t p = (rg.addr + 7) & ~(uintptr_t)7;
                 uintptr_t end = rg.addr + rg.size;
                 while (p + 8 <= end && total < kTraceTotalCap) {

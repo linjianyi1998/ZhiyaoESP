@@ -12,7 +12,7 @@
 #include <stddef.h>
 
 #define ZY_NAME     @"知遥·王者透视"
-#define ZY_VERSION  @"1.1.4"
+#define ZY_VERSION  @"1.1.5"
 #define ZY_BUILD    @"20261216"
 #define ZY_AUTHOR   @"知遥"
 #define ZY_GITHUB   @"linjianyi1998"
@@ -54,6 +54,9 @@ typedef struct ZYOffsets {
     // ---- 启动安全模式 ----
     uint32_t autostart;         // 1 = 正常启动 UI/采样（默认）；0 = 仅加载 dylib 不创建任何窗口/线程（排查用）
     uint32_t stage;             // 0 = 完整；1 = 窗口+ESP 画布（无面板/悬浮球）；2 = 仅窗口；3 = 不建窗口（只留采样）
+
+    // ---- 抓取工具 ----
+    uint32_t probeAllRegions;   // 0 = 只扫 libmalloc 区域（默认，噪声小）；1 = 扫全部可写区域（含 Metal/IOAccelerator 缓冲）
 } ZYOffsets;
 
 extern ZYOffsets gZYOff;

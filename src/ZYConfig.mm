@@ -45,6 +45,7 @@ static void ZYConfigFactory(ZYOffsets *o) {
     o->demoMode = -1;
     o->autostart = 1;
     o->stage = 0;
+    o->probeAllRegions = 0;
 }
 
 // 用当前（默认）参数生成可编辑模板
@@ -77,6 +78,7 @@ static NSDictionary *ZYTemplateFromOffsets(const ZYOffsets *o) {
         @"demoMode": @(o->demoMode),
         @"autostart": @(o->autostart),
         @"stage": @(o->stage),
+        @"probeAllRegions": @(o->probeAllRegions),
     };
 }
 
@@ -161,6 +163,7 @@ void ZYConfigLoad(void) {
     ZY_F32(entityHeight);
     ZY_U32(autostart);
     ZY_U32(stage);
+    ZY_U32(probeAllRegions);
 
     {
         id _v = d[@"demoMode"];

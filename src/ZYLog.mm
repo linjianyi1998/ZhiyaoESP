@@ -115,6 +115,13 @@ void ZYInstallCrashHandler(void) {
 
 NSArray<NSDictionary *> *ZYChangeLog(void) {
     return @[
+        @{ @"ver": @"v1.1.5", @"date": @"2026-12-16", @"title": @"抓取增强", @"items": @[
+            @"基线样本落盘，不再 80 万截断",
+            @"默认只扫 libmalloc 区域降噪",
+            @"剔除等值/等差浮点串误报",
+            @"评分偏向真实血量区间",
+            @"报告补充覆盖范围与区域统计",
+        ]},
         @{ @"ver": @"v1.1.4", @"date": @"2026-12-16", @"title": @"修复闪退", @"items": @[
             @"修复抓取页单例初始化陷阱崩溃",
             @"dispatch_once 谓词改为静态",
