@@ -37,6 +37,7 @@ static void ZYConfigFactory(ZYOffsets *o) {
 
     o->demoMode = -1;
     o->autostart = 1;
+    o->stage = 0;
 }
 
 void ZYConfigLoad(void) {
@@ -84,6 +85,7 @@ void ZYConfigLoad(void) {
     ZY_U32(flipY);
     ZY_F32(entityHeight);
     ZY_U32(autostart);
+    ZY_U32(stage);
 
     {
         id _v = d[@"demoMode"];

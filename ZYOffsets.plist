@@ -46,5 +46,7 @@
 	<integer>-1</integer>
 	<key>autostart</key>
 	<integer>1</integer>
+	<key>stage</key>
+	<integer>0</integer>
 </dict>
 </plist>

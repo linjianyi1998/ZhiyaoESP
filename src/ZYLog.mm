@@ -12,6 +12,10 @@
 #include <time.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <signal.h>
+#include <execinfo.h>
+#include <dlfcn.h>
+#include <mach-o/dyld.h>
 
 static int gZYBootFd = -1;
 
@@ -48,8 +52,75 @@ void ZYBootMark(const char *fmt, ...) {
     (void)ignored;
 }
 
+static void ZYCrashSignalHandler(int sig, siginfo_t *info, void *uap) {
+    (void)uap;
+    if (gZYBootFd < 0) ZYBootOpen();
+    char head[160];
+    int n = snprintf(head, sizeof(head), "\n!!! CRASH signal=%d addr=%p\n",
+                     sig, info ? info->si_addr : (void *)0);
+    if (gZYBootFd >= 0 && n > 0) {
+        ssize_t ig = write(gZYBootFd, head, (size_t)n);
+        (void)ig;
+    }
+    void *frames[96];
+    int cnt = backtrace(frames, 96);
+    for (int i = 0; i < cnt; i++) {
+        Dl_info dli;
+        memset(&dli, 0, sizeof(dli));
+        char line[512];
+        int len;
+        if (dladdr(frames[i], &dli) && dli.dli_fname) {
+            uintptr_t off = (uintptr_t)frames[i] - (uintptr_t)dli.dli_fbase;
+            len = snprintf(line, sizeof(line), "  #%02d 0x%llx %s+0x%llx (%s)\n",
+                           i,
+                           (unsigned long long)(uintptr_t)frames[i],
+                           dli.dli_fname,
+                           (unsigned long long)off,
+                           dli.dli_sname ? dli.dli_sname : "?");
+        } else {
+            len = snprintf(line, sizeof(line), "  #%02d 0x%llx ?\n",
+                           i, (unsigned long long)(uintptr_t)frames[i]);
+        }
+        if (gZYBootFd >= 0 && len > 0) {
+            ssize_t ig = write(gZYBootFd, line, (size_t)len);
+            (void)ig;
+        }
+    }
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void ZYUncaughtExceptionHandler(NSException *exception) {
+    ZYBootMark("!!! NSException %s: %s",
+               exception.name.UTF8String ? exception.name.UTF8String : "?",
+               exception.reason.UTF8String ? exception.reason.UTF8String : "?");
+    NSArray<NSString *> *syms = [exception callStackSymbols];
+    for (NSString *s in syms) {
+        ZYBootMark("  %s", s.UTF8String ? s.UTF8String : "?");
+    }
+}
+
+void ZYInstallCrashHandler(void) {
+    NSSetUncaughtExceptionHandler(&ZYUncaughtExceptionHandler);
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = ZYCrashSignalHandler;
+    sa.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigemptyset(&sa.sa_mask);
+    int sigs[] = {SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGTRAP, SIGFPE};
+    for (size_t i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) {
+        sigaction(sigs[i], &sa, NULL);
+    }
+}
+
 NSArray<NSDictionary *> *ZYChangeLog(void) {
     return @[
+        @{ @"ver": @"v1.1.2", @"date": @"2026-12-16", @"title": @"崩溃定位", @"items": @[
+            @"启动日志细化到每一步控件",
+            @"内置崩溃堆栈捕获写入日志",
+            @"新增 stage 分级启动开关",
+            @"窗口改为分阶段创建便于定位",
+        ]},
         @{ @"ver": @"v1.1.1", @"date": @"2026-12-16", @"title": @"启动自检", @"items": @[
             @"新增启动自检日志 zy_boot.log",
             @"新增 autostart 安全模式开关",

@@ -365,11 +365,16 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
         glow.endPoint = CGPointMake(0.5, 1.0);
         [self.layer addSublayer:glow];
 
+        ZYBootMark("panel: base views ready");
         [self buildHeader];
+        ZYBootMark("panel: header built");
         [self buildTabs];
+        ZYBootMark("panel: tabs built");
         [self buildContent];
+        ZYBootMark("panel: content built");
         [self buildFooter];
         [self switchTab:0];
+        ZYBootMark("panel: footer+tab done");
     }
     return self;
 }
@@ -513,9 +518,13 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     _tabAbout = nil;
     _probeStatus = nil;
     _probePreview = nil;
+    ZYBootMark("panel: build func tab");
     [self buildFuncTab];
+    ZYBootMark("panel: build log tab");
     [self buildLogTab];
+    ZYBootMark("panel: build probe tab");
     [self buildProbeTab];
+    ZYBootMark("panel: build about tab");
     [self buildAboutTab];
     [self switchTab:_tabIndex];
 }
@@ -1155,7 +1164,11 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
         return;
     }
 
-    ZYBootMark("overlay: scene ready, creating window");
+    ZYBootMark("overlay: scene ready, creating window (stage=%u)", gZYOff.stage);
+    if (gZYOff.stage >= 3) {
+        ZYBootMark("overlay: stage>=3 -> skip window");
+        return;
+    }
     ZYWindow *win = [[ZYWindow alloc] initWithWindowScene:scene];
     CGRect sb = scene.coordinateSpace.bounds;
     if (sb.size.width < 10.0) sb = [UIScreen mainScreen].bounds;
@@ -1163,16 +1176,35 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     win.frame = sb;
     win.backgroundColor = [UIColor clearColor];
     win.windowLevel = UIWindowLevelAlert + 100.0;
+    ZYBootMark("overlay: window configured");
     win.rootViewController = [[UIViewController alloc] init];
+    ZYBootMark("overlay: rootVC set");
     win.rootViewController.view.backgroundColor = [UIColor clearColor];
 
     UIView *root = win.rootViewController.view;
     CGRect b = root.bounds;
+    ZYBootMark("overlay: root view accessed %.0fx%.0f", b.size.width, b.size.height);
+
+    if (gZYOff.stage == 2) {
+        win.hidden = NO;
+        self.window = win;
+        ZYBootMark("overlay: stage=2 shown (window only)");
+        return;
+    }
 
     // 1. ESP 画布（不接收触摸）
     self.espView = [[ZYEspView alloc] initWithFrame:b];
     self.espView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    ZYBootMark("overlay: espView created");
     [root addSubview:self.espView];
+    ZYBootMark("overlay: espView added");
+
+    if (gZYOff.stage == 1) {
+        win.hidden = NO;
+        self.window = win;
+        ZYBootMark("overlay: stage=1 shown (window+esp)");
+        return;
+    }
 
     // 2. 控制面板
     CGFloat pw = 320.0;
@@ -1181,23 +1213,28 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     CGFloat px = MAX(margin, b.size.width - pw - margin);
     CGFloat py = MAX(56.0, b.size.height * 0.13);
     if (py + ph > b.size.height - 8.0) py = MAX(margin, b.size.height - ph - 8.0);
+    ZYBootMark("overlay: creating panel");
     self.panel = [[ZYPanelView alloc] initWithFrame:CGRectMake(px, py, pw, ph)];
+    ZYBootMark("overlay: panel created");
     __weak ZYOverlay *ws = self;
     self.panel.onCollapse = ^{
         [ws collapse];
     };
     [root addSubview:self.panel];
+    ZYBootMark("overlay: panel added");
 
     // 3. 悬浮球（收起后显示）
     CGFloat bs = 52.0;
     self.ball = [[ZYBallView alloc] initWithFrame:CGRectMake(b.size.width - bs - 12.0,
                                                             MAX(80.0, b.size.height * 0.32),
                                                             bs, bs)];
+    ZYBootMark("overlay: ball created");
     self.ball.hidden = YES;
     self.ball.onTap = ^{
         [ws expand];
     };
     [root addSubview:self.ball];
+    ZYBootMark("overlay: ball added");
 
     win.panel = self.panel;
     win.ball = self.ball;

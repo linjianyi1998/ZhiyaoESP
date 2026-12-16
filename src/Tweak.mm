@@ -18,6 +18,8 @@ static void ZYTweakEntry(void) {
 
     dispatch_async(dispatch_get_main_queue(), ^{
         ZYBootMark("main queue block enter");
+        ZYInstallCrashHandler();
+        ZYBootMark("crash handler installed");
         // 2) 等 UIApplication / 首帧稳定后再初始化（0.25s）
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
