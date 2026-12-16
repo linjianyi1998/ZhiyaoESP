@@ -115,6 +115,12 @@ void ZYInstallCrashHandler(void) {
 
 NSArray<NSDictionary *> *ZYChangeLog(void) {
     return @[
+        @{ @"ver": @"v1.1.4", @"date": @"2026-12-16", @"title": @"修复闪退", @"items": @[
+            @"修复抓取页单例初始化陷阱崩溃",
+            @"dispatch_once 谓词改为静态",
+            @"面板与抓取页可正常打开",
+            @"stage=0 全功能模式恢复可用",
+        ]},
         @{ @"ver": @"v1.1.3", @"date": @"2026-12-16", @"title": @"沙盒配置", @"items": @[
             @"配置改为读沙盒 Documents 下的 plist",
             @"首次启动自动生成可编辑模板",

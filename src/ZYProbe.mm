@@ -270,7 +270,8 @@ ZYScoreResult ScoreWindow(const uint8_t *win, int len, int back) {
 
 + (instancetype)shared {
     static ZYProbe *ins;
-    dispatch_once_t once;
+    // 必须 static：未初始化的 dispatch_once_t 是 UB，clang 会把整个方法折叠成一条 brk #1 陷阱
+    static dispatch_once_t once;
     dispatch_once(&once, ^{
         ins = [[ZYProbe alloc] init];
     });
