@@ -12,7 +12,7 @@
 #include <stddef.h>
 
 #define ZY_NAME     @"知遥·王者透视"
-#define ZY_VERSION  @"1.3.0"
+#define ZY_VERSION  @"1.3.1"
 #define ZY_BUILD    @"20261216"
 #define ZY_AUTHOR   @"知遥"
 #define ZY_GITHUB   @"linjianyi1998"
