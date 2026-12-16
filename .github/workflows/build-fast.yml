@@ -1,0 +1,47 @@
+name: Build ZhiyaoESP (fast runner)
+
+# 备用构建通道：macos-latest 排队过久时用 macos-15-intel 抢跑（workflow_dispatch 手动触发）
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Install ldid
+        run: |
+          brew install ldid || true
+          command -v ldid || echo "ldid not installed, will fallback to codesign"
+
+      - name: Build dylib
+        run: bash scripts/build.sh
+
+      - name: Sign dylib (ad-hoc)
+        run: |
+          for f in ZhiyaoESP.dylib DiagEmpty.dylib; do
+            if command -v ldid >/dev/null 2>&1; then
+              ldid -S "$f"
+            else
+              codesign -f -s - "$f"
+            fi
+            file "$f"
+            ls -lh "$f"
+          done
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZhiyaoESP-dylib-fast
+          path: |
+            ZhiyaoESP.dylib
+            DiagEmpty.dylib
+            ZYOffsets.plist
+          if-no-files-found: error
