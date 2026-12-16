@@ -12,7 +12,7 @@
 | --- | --- |
 | 可视化悬浮窗 | 毛玻璃圆角面板，可拖动、可收起为悬浮球「遥」，四标签页：**功能 / 日志 / 抓取 / 关于** |
 | 功能页 | 总开关、方框透视、射线、血量条、距离显示、英雄编号、显示队友；滑杆：视野范围、方框线宽；演示模式；恢复默认 |
-| 更新日志页 | 版本时间线卡片（v1.1.0 → v0.1.0），带圆点列表 |
+| 更新日志页 | 版本时间线卡片（v1.1.1 → v0.1.0），带圆点列表 |
 | 抓取页 | v1.1.0 新增：环境报告、① 站立采样、② 移动抓取、③ 指针回溯、报告预览与一键复制 |
 | 关于页 | 作者「知遥」头像 / 简介 / GitHub 链接 / 版本信息 / 免责声明 |
 | 地图透视 | 后台 30Hz 采样 + 60Hz `CADisplayLink` 绘制；世界坐标 → 屏幕投影；四角框、射线、血量条、距离、编号；敌方红色、队友绿色、自己橙色 |
@@ -144,6 +144,7 @@ python3 scripts/inject_dylib.py game.ipa ZhiyaoESP.dylib out.ipa --plist ZYOffse
 | `flipY` | int | `1` = 屏幕 Y 翻转（透视上下颠倒时打开） |
 | `entityHeight` | real | 人物高度（米），用于从脚底推算头顶，默认 1.75 |
 | `demoMode` | int | `-1` 自动；`0` 强制关闭；`1` 强制开启 |
+| `autostart` | int | `1` 正常启动 UI/采样（默认）；`0` 安全模式：dylib 只加载并写启动日志，不创建窗口/线程（排查闪退用） |
 
 ### 特征码写法
 
@@ -204,7 +205,49 @@ baseline=18342 moved=217 cost=0.41s deltaCap=5000
 
 ---
 
-## 七、界面说明
+## 七、启动闪退排查（v1.1.1 起）
+
+v1.1.1 把构造函数改成极简（只写一行 POSIX 日志 + 延迟 0.25s 初始化），并加了三个排查抓手：
+
+### 1) 启动自检日志 `zy_boot.log`
+
+每次启动清空重建，位于游戏沙盒：`/var/mobile/Containers/Data/Application/<UUID>/Documents/zy_boot.log`（Filza / TrollStore 文件管理 / 轻松签文件管理可看）。正常应依次看到：
+
+```
+[..] ctor enter: ZhiyaoESP v1.1.1 build=20261216 pid=...
+[..] main queue block enter
+[..] config loaded: image=UnityFramework patHero=0 demoMode=-1 autostart=1
+[..] game sampler started
+[..] overlay: scene ready, creating window
+[..] overlay: screen 393x852
+[..] overlay: window shown (panel=320x468)
+[..] overlay install returned
+[..] game: first sample demo=1 ok=1 entities=6
+```
+
+停在哪一行就说明崩在哪一步；**连第一行都没有** → dylib 根本没被加载（注入路径 / 加载命令 / 签名问题）。
+
+### 2) 安全模式 `autostart`
+
+`ZYOffsets.plist` 设 `autostart = 0`：dylib 照常加载、只写日志，不创建任何窗口/线程；改回 `1` 恢复正常。用来判断"仅加载 dylib"是否安全。
+
+### 3) 对照空壳 `DiagEmpty.dylib`
+
+产物里附带（源码 `diag/DiagEmpty.mm`）：只有构造函数一行 POSIX 写 `Documents/zy_diag.log`，不链接任何框架、不建窗口/线程。
+
+| 现象 | 结论 |
+| --- | --- |
+| 只注入 `DiagEmpty.dylib` 也闪退 | 注入方式/签名 或 游戏自身保护（与 ZhiyaoESP 代码无关） |
+| `DiagEmpty` 正常、`ZhiyaoESP` 闪退 | 看 `zy_boot.log` 停在哪一步 |
+| `ZhiyaoESP` + `autostart=0` 正常、`=1` 闪退 | 问题在 UI/采样启动阶段，对照日志定位 |
+
+### 4) 崩溃报告 `.ips`
+
+iPhone：设置 → 隐私与安全性 → 分析与改进 → 分析数据 → 找到闪退时间点的 `sgame`（或王者对应进程）条目 → 分享发出来。重点看 `exception` / `termination` / `faultingThread` 的堆栈是否包含 `ZhiyaoESP`。
+
+---
+
+## 八、界面说明
 
 - **悬浮球**：收起面板后显示在右侧，可拖动；点击展开面板。
 - **面板**：按住头部区域可拖动；右上角「–」收起为悬浮球。
@@ -215,7 +258,7 @@ baseline=18342 moved=217 cost=0.41s deltaCap=5000
 
 ---
 
-## 八、常见问题
+## 九、常见问题
 
 | 问题 | 排查 |
 | --- | --- |
@@ -230,11 +273,11 @@ baseline=18342 moved=217 cost=0.41s deltaCap=5000
 
 ---
 
-## 九、免责声明
+## 十、免责声明
 
 本插件仅供 **学习交流与 iOS 逆向技术研究** 使用，请在下载后 24 小时内删除，不得用于任何商业用途。  
 使用本插件可能违反游戏用户协议并导致账号处罚，产生的一切后果由使用者自行承担，作者不承担任何责任。
 
 ---
 
-**作者：知遥 · GitHub [@linjianyi1998](https://github.com/linjianyi1998) · v1.1.0 (20261216)**
+**作者：知遥 · GitHub [@linjianyi1998](https://github.com/linjianyi1998) · v1.1.1 (20261216)**

@@ -119,7 +119,8 @@ static ZYProj ZYProject(const float *m, bool rowMajor, ZYVec3 p) {
 
     CGSize screen = self.screenSize;
     if (screen.width < 10.0 || screen.height < 10.0) {
-        screen = [UIScreen mainScreen].bounds.size;
+        // 后台线程不调用 UIScreen（UIKit 主线程约束），用兜底尺寸，Overlay 布局后会回填真实尺寸
+        screen = CGSizeMake(393.0, 852.0);
     }
     snap.screen = screen;
 
@@ -130,6 +131,13 @@ static ZYProj ZYProject(const float *m, bool rowMajor, ZYVec3 p) {
     }
 
     snap.sampleMs = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0;
+
+    static int sFirstSample = 0;
+    if (sFirstSample == 0) {
+        sFirstSample = 1;
+        ZYBootMark("game: first sample demo=%d ok=%d entities=%zu",
+                   snap.demo ? 1 : 0, snap.ok ? 1 : 0, snap.entities.size());
+    }
 
     os_unfair_lock_lock(&_lock);
     _snap = snap;

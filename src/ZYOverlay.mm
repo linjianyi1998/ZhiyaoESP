@@ -1145,6 +1145,7 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
 
     UIWindowScene *scene = [self activeScene];
     if (!scene) {
+        if (_attempts == 0) ZYBootMark("overlay: waiting for UIWindowScene");
         if (_attempts++ < 80) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)),
                            dispatch_get_main_queue(), ^{
@@ -1154,9 +1155,11 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
         return;
     }
 
+    ZYBootMark("overlay: scene ready, creating window");
     ZYWindow *win = [[ZYWindow alloc] initWithWindowScene:scene];
     CGRect sb = scene.coordinateSpace.bounds;
     if (sb.size.width < 10.0) sb = [UIScreen mainScreen].bounds;
+    ZYBootMark("overlay: screen %.0fx%.0f", sb.size.width, sb.size.height);
     win.frame = sb;
     win.backgroundColor = [UIColor clearColor];
     win.windowLevel = UIWindowLevelAlert + 100.0;
@@ -1200,6 +1203,7 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     win.ball = self.ball;
     win.hidden = NO;
     self.window = win;
+    ZYBootMark("overlay: window shown (panel=%.0fx%.0f)", pw, ph);
 
     // 4. 前后台切换
     NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];

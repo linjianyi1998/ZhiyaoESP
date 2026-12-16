@@ -6,9 +6,56 @@
 #import "ZYLog.h"
 #import "ZYConfig.h"
 #include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+#include <fcntl.h>
+
+static int gZYBootFd = -1;
+
+static void ZYBootOpen(void) {
+    if (gZYBootFd >= 0) return;
+    const char *home = getenv("HOME");
+    char path[600];
+    if (home && home[0]) {
+        snprintf(path, sizeof(path), "%s/Documents/zy_boot.log", home);
+    } else {
+        snprintf(path, sizeof(path), "/tmp/zy_boot.log");
+    }
+    gZYBootFd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644);
+    if (gZYBootFd < 0) {
+        gZYBootFd = open("/tmp/zy_boot.log", O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644);
+    }
+}
+
+void ZYBootMark(const char *fmt, ...) {
+    ZYBootOpen();
+    if (gZYBootFd < 0) return;
+    char buf[600];
+    int n = snprintf(buf, sizeof(buf), "[%ld] ", (long)time(NULL));
+    if (n < 0) n = 0;
+    va_list ap;
+    va_start(ap, fmt);
+    int m = vsnprintf(buf + n, sizeof(buf) - (size_t)n - 1, fmt, ap);
+    va_end(ap);
+    if (m < 0) m = 0;
+    n += m;
+    if (n > (int)sizeof(buf) - 2) n = (int)sizeof(buf) - 2;
+    buf[n++] = '\n';
+    ssize_t ignored = write(gZYBootFd, buf, (size_t)n);
+    (void)ignored;
+}
 
 NSArray<NSDictionary *> *ZYChangeLog(void) {
     return @[
+        @{ @"ver": @"v1.1.1", @"date": @"2026-12-16", @"title": @"启动自检", @"items": @[
+            @"新增启动自检日志 zy_boot.log",
+            @"新增 autostart 安全模式开关",
+            @"启动流程改为延迟 0.25s 初始化",
+            @"随包附带 DiagEmpty 对照 dylib",
+        ]},
         @{ @"ver": @"v1.1.0", @"date": @"2026-12-16", @"title": @"抓取工具", @"items": @[
             @"新增「抓取」页：采样 / 比对 / 回溯",
             @"环境报告：镜像基址与设备信息",

@@ -29,13 +29,15 @@ jobs:
 
       - name: Sign dylib (ad-hoc)
         run: |
-          if command -v ldid >/dev/null 2>&1; then
-            ldid -S ZhiyaoESP.dylib
-          else
-            codesign -f -s - ZhiyaoESP.dylib
-          fi
-          file ZhiyaoESP.dylib
-          ls -lh ZhiyaoESP.dylib
+          for f in ZhiyaoESP.dylib DiagEmpty.dylib; do
+            if command -v ldid >/dev/null 2>&1; then
+              ldid -S "$f"
+            else
+              codesign -f -s - "$f"
+            fi
+            file "$f"
+            ls -lh "$f"
+          done
 
       - name: Upload dylib artifact
         uses: actions/upload-artifact@v4
@@ -43,5 +45,6 @@ jobs:
           name: ZhiyaoESP-dylib
           path: |
             ZhiyaoESP.dylib
+            DiagEmpty.dylib
             ZYOffsets.plist
           if-no-files-found: error

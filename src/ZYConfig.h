@@ -12,7 +12,7 @@
 #include <stddef.h>
 
 #define ZY_NAME     @"知遥·王者透视"
-#define ZY_VERSION  @"1.1.0"
+#define ZY_VERSION  @"1.1.1"
 #define ZY_BUILD    @"20261216"
 #define ZY_AUTHOR   @"知遥"
 #define ZY_GITHUB   @"linjianyi1998"
@@ -50,6 +50,9 @@ typedef struct ZYOffsets {
 
     // ---- 演示 ----
     int32_t  demoMode;          // -1 自动（未配置特征码即演示）；0 强制关闭；1 强制开启
+
+    // ---- 启动安全模式 ----
+    uint32_t autostart;         // 1 = 正常启动 UI/采样（默认）；0 = 仅加载 dylib 不创建任何窗口/线程（排查用）
 } ZYOffsets;
 
 extern ZYOffsets gZYOff;

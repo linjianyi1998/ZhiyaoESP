@@ -8,3 +8,7 @@
 
 NSArray<NSDictionary *> *ZYChangeLog(void);
 void ZYLog(NSString *fmt, ...);
+
+// 启动自检日志：纯 POSIX 追加到 $HOME/Documents/zy_boot.log（每次启动进程清空重建）
+// 可在构造函数/任意线程安全调用，不依赖 Foundation 初始化
+void ZYBootMark(const char *fmt, ...);

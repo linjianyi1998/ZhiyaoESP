@@ -44,5 +44,7 @@
 	<integer>1024</integer>
 	<key>demoMode</key>
 	<integer>-1</integer>
+	<key>autostart</key>
+	<integer>1</integer>
 </dict>
 </plist>

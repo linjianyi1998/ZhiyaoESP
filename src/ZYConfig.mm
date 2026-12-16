@@ -36,6 +36,7 @@ static void ZYConfigFactory(ZYOffsets *o) {
     o->entityHeight = 1.75f;
 
     o->demoMode = -1;
+    o->autostart = 1;
 }
 
 void ZYConfigLoad(void) {
@@ -82,6 +83,7 @@ void ZYConfigLoad(void) {
     ZY_U32(matrixRowMajor);
     ZY_U32(flipY);
     ZY_F32(entityHeight);
+    ZY_U32(autostart);
 
     {
         id _v = d[@"demoMode"];
@@ -95,4 +97,5 @@ void ZYConfigLoad(void) {
     if (gZYOff.maxEntities == 0) gZYOff.maxEntities = 12;
     if (gZYOff.blockSize == 0) gZYOff.blockSize = 0x400;
     if (gZYOff.entityHeight <= 0.1f || gZYOff.entityHeight > 10.0f) gZYOff.entityHeight = 1.75f;
+    gZYOff.autostart = gZYOff.autostart ? 1u : 0u;
 }

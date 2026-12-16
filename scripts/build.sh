@@ -54,3 +54,19 @@ fi
 
 rm -f build.err
 ls -lh "$OUT"
+
+# ---- 对照用空壳 dylib（只有一行 POSIX 写日志，用于区分"注入/反作弊"还是"ZhiyaoESP 自身"）----
+echo "[*] 构建对照空壳 DiagEmpty.dylib"
+rm -f DiagEmpty.dylib
+DIAG=(
+  -isysroot "$SDK"
+  -miphoneos-version-min="$MIN_IOS"
+  -O2
+  -dynamiclib
+  -Wl,-install_name,@executable_path/DiagEmpty.dylib
+)
+if ! xcrun --sdk iphoneos clang -arch arm64 -arch arm64e "${DIAG[@]}" diag/DiagEmpty.mm -o DiagEmpty.dylib; then
+  echo "[!] DiagEmpty arm64e 失败，回退 arm64"
+  xcrun --sdk iphoneos clang -arch arm64 "${DIAG[@]}" diag/DiagEmpty.mm -o DiagEmpty.dylib
+fi
+ls -lh DiagEmpty.dylib
