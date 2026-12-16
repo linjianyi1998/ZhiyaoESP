@@ -7,7 +7,7 @@
 #import <Foundation/Foundation.h>
 #include <string.h>
 
-ZYOffsets gZYOff = {0};
+ZYOffsets gZYOff;
 
 static void ZYConfigFactory(ZYOffsets *o) {
     memset(o, 0, sizeof(*o));
