@@ -115,6 +115,14 @@ void ZYInstallCrashHandler(void) {
 
 NSArray<NSDictionary *> *ZYChangeLog(void) {
     return @[
+        @{ @"ver": @"v1.2.0", @"date": @"2026-12-16", @"title": @"字节级差分", @"items": @[
+            @"① 改为整段内存镜像（zy_raw.bin）",
+            @"② 改为逐字节差分，不假设 float 坐标",
+            @"新增 250ms 二次读取，剔除抖动噪声",
+            @"每簇同时给出 float / int32 前后值",
+            @"差异窗口写入 zy_diff.txt 文件",
+            @"新增 ④ 地址转储（zy_targets.txt）",
+        ]},
         @{ @"ver": @"v1.1.5", @"date": @"2026-12-16", @"title": @"抓取增强", @"items": @[
             @"基线样本落盘，不再 80 万截断",
             @"默认只扫 libmalloc 区域降噪",

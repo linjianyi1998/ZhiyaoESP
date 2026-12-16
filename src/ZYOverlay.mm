@@ -777,7 +777,7 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     [sv addSubview:cap];
     y += 20.0;
 
-    UILabel *desc = [self makeLabel:@"训练营/对局中：人物站定 → 点 ①；走几步 → 点 ②；再点 ③；最后复制报告发给知遥。"
+    UILabel *desc = [self makeLabel:@"训练营/对局中：人物站定 → 点 ①；走 2~3 秒停稳 → 点 ②；再点 ③；把 Documents/zy_diff.txt 发给知遥。"
                               size:10.0
                             weight:UIFontWeightRegular
                              color:kZYSubText];
@@ -786,14 +786,17 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     [sv addSubview:desc];
     y += 36.0;
 
-    y = [self addActionButton:sv y:y title:@"① 站立采样" sub:@"站着不动时点击，记录候选坐标" primary:NO act:^{
+    y = [self addActionButton:sv y:y title:@"① 站立采样" sub:@"站着不动时点击，整段内存镜像到 zy_raw.bin" primary:NO act:^{
         if (ws) [ws runProbeAction:1];
     }];
-    y = [self addActionButton:sv y:y title:@"② 移动抓取" sub:@"向前走 2~3 秒后点击，比对出会动的坐标" primary:NO act:^{
+    y = [self addActionButton:sv y:y title:@"② 移动抓取" sub:@"向前走 2~3 秒后点击，逐字节差分写 zy_diff.txt" primary:NO act:^{
         if (ws) [ws runProbeAction:2];
     }];
     y = [self addActionButton:sv y:y title:@"③ 指针回溯" sub:@"回溯指向候选结构的指针引用" primary:NO act:^{
         if (ws) [ws runProbeAction:3];
+    }];
+    y = [self addActionButton:sv y:y title:@"④ 地址转储" sub:@"按 zy_targets.txt 里的地址导出基线+当前窗口" primary:NO act:^{
+        if (ws) [ws runProbeAction:6];
     }];
     y = [self addActionButton:sv y:y title:@"环境报告" sub:@"镜像基址 / 设备 / 应用信息" primary:NO act:^{
         if (ws) [ws runProbeAction:0];
@@ -896,9 +899,10 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     }
 
     if (_probeStatus) {
-        _probeStatus.text = (which == 1) ? @"状态：① 正在扫描内存，请稍候…"
-                           : (which == 2) ? @"状态：② 正在比对位移与字段，请稍候…"
+        _probeStatus.text = (which == 1) ? @"状态：① 正在镜像内存，请稍候…"
+                           : (which == 2) ? @"状态：② 正在逐字节差分，请稍候…"
                            : (which == 3) ? @"状态：③ 正在回溯指针，请稍候…"
+                           : (which == 6) ? @"状态：④ 正在按地址转储，请稍候…"
                            : @"状态：正在生成环境报告…";
     }
 
@@ -916,6 +920,7 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
         case 0: [probe environmentReportWithCompletion:done]; break;
         case 1: [probe takeSnapshotWithCompletion:done]; break;
         case 2: [probe captureMovedWithCompletion:done]; break;
+        case 6: [probe dumpTargetsWithCompletion:done]; break;
         default: [probe pointerTraceWithCompletion:done]; break;
     }
 }
