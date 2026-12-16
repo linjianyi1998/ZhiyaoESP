@@ -1,0 +1,39 @@
+name: Build ZhiyaoESP (quick, no brew)
+
+# 快速通道：跳过 brew install ldid（经常卡 6~10 分钟），直接用 codesign ad-hoc 签名。
+# 产物与 build.yml / build-fast.yml 完全一致，仅签名工具不同（TrollStore 安装不受影响）。
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Build dylib
+        run: bash scripts/build.sh
+
+      - name: Sign dylib (ad-hoc, codesign)
+        run: |
+          for f in ZhiyaoESP.dylib DiagEmpty.dylib; do
+            codesign -f -s - "$f"
+            file "$f"
+            ls -lh "$f"
+          done
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZhiyaoESP-dylib-quick
+          path: |
+            ZhiyaoESP.dylib
+            DiagEmpty.dylib
+            ZYOffsets.plist
+          if-no-files-found: error
