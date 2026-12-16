@@ -10,6 +10,7 @@
 #import "ZYGame.h"
 #import "ZYSettings.h"
 #import "ZYLog.h"
+#import "ZYProbe.h"
 
 #import <QuartzCore/QuartzCore.h>
 #include <math.h>
@@ -300,8 +301,11 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
 - (void)buildFooter;
 - (void)buildFuncTab;
 - (void)buildLogTab;
+- (void)buildProbeTab;
 - (void)buildAboutTab;
 - (void)switchTab:(NSInteger)idx;
+- (CGFloat)addActionButton:(UIView *)parent y:(CGFloat)y title:(NSString *)title sub:(NSString *)sub primary:(BOOL)primary act:(void (^)(void))act;
+- (void)runProbeAction:(NSInteger)which;
 - (CGFloat)addSwitchRow:(UIView *)parent y:(CGFloat)y title:(NSString *)title sub:(NSString *)sub on:(BOOL)on onChange:(void (^)(BOOL))cb;
 - (CGFloat)addSliderRow:(UIView *)parent y:(CGFloat)y title:(NSString *)title value:(CGFloat)value minV:(CGFloat)minV maxV:(CGFloat)maxV fmt:(NSString *)fmt onChange:(void (^)(CGFloat))cb;
 - (void)handleHeaderPan:(UIPanGestureRecognizer *)g;
@@ -317,7 +321,10 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     UIView *_content;
     UIScrollView *_tabFunc;
     UIScrollView *_tabLog;
+    UIScrollView *_tabProbe;
     UIScrollView *_tabAbout;
+    UILabel *_probeStatus;
+    UITextView *_probePreview;
     NSInteger _tabIndex;
     CGPoint _panStartCenter;
 }
@@ -445,14 +452,16 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     _tabBar.layer.cornerCurve = kCACornerCurveContinuous;
     [self addSubview:_tabBar];
 
-    NSArray<NSString *> *titles = @[@"功能", @"更新日志", @"关于"];
+    NSArray<NSString *> *titles = @[@"功能", @"日志", @"抓取", @"关于"];
     CGFloat barW = _tabBar.bounds.size.width;
-    CGFloat btnW = (barW - 8.0 - 8.0) / 3.0;
+    NSInteger tabCount = (NSInteger)titles.count;
+    CGFloat gap = 4.0;
+    CGFloat btnW = (barW - 8.0 - gap * (tabCount - 1)) / tabCount;
     NSMutableArray<UIButton *> *btns = [NSMutableArray arrayWithCapacity:titles.count];
     __weak ZYPanelView *ws = self;
-    for (NSInteger i = 0; i < titles.count; i++) {
+    for (NSInteger i = 0; i < tabCount; i++) {
         UIButton *b = [UIButton buttonWithType:UIButtonTypeCustom];
-        b.frame = CGRectMake(4.0 + i * (btnW + 4.0), 4.0, btnW, 26.0);
+        b.frame = CGRectMake(4.0 + i * (btnW + gap), 4.0, btnW, 26.0);
         b.layer.cornerRadius = 8.0;
         b.layer.cornerCurve = kCACornerCurveContinuous;
         [b setTitle:titles[i] forState:UIControlStateNormal];
@@ -479,7 +488,8 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     }
     [_tabFunc setHidden:(idx != 0)];
     [_tabLog setHidden:(idx != 1)];
-    [_tabAbout setHidden:(idx != 2)];
+    [_tabProbe setHidden:(idx != 2)];
+    [_tabAbout setHidden:(idx != 3)];
 }
 
 #pragma mark 内容区
@@ -499,9 +509,13 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     }
     _tabFunc = nil;
     _tabLog = nil;
+    _tabProbe = nil;
     _tabAbout = nil;
+    _probeStatus = nil;
+    _probePreview = nil;
     [self buildFuncTab];
     [self buildLogTab];
+    [self buildProbeTab];
     [self buildAboutTab];
     [self switchTab:_tabIndex];
 }
@@ -730,6 +744,171 @@ static void ZYDrawText(NSString *text, CGPoint pt, UIFont *font, UIColor *color,
     }
 
     sv.contentSize = CGSizeMake(w, y);
+}
+
+#pragma mark 抓取页
+
+- (void)buildProbeTab {
+    UIScrollView *sv = [[UIScrollView alloc] initWithFrame:_content.bounds];
+    sv.showsVerticalScrollIndicator = NO;
+    sv.alwaysBounceVertical = YES;
+    sv.backgroundColor = [UIColor clearColor];
+    _tabProbe = sv;
+    [_content addSubview:sv];
+
+    CGFloat w = sv.bounds.size.width;
+    CGFloat y = 2.0;
+    __weak ZYPanelView *ws = self;
+
+    UILabel *cap = [self makeLabel:@"内存抓取（结果发给作者定位偏移）"
+                              size:10.5
+                            weight:UIFontWeightSemibold
+                             color:kZYAccent];
+    cap.frame = CGRectMake(4, y, w - 8, 14);
+    [sv addSubview:cap];
+    y += 20.0;
+
+    UILabel *desc = [self makeLabel:@"训练营/对局中：人物站定 → 点 ①；走几步 → 点 ②；再点 ③；最后复制报告发给知遥。"
+                              size:10.0
+                            weight:UIFontWeightRegular
+                             color:kZYSubText];
+    desc.numberOfLines = 2;
+    desc.frame = CGRectMake(4, y, w - 8, 30);
+    [sv addSubview:desc];
+    y += 36.0;
+
+    y = [self addActionButton:sv y:y title:@"① 站立采样" sub:@"站着不动时点击，记录候选坐标" primary:NO act:^{
+        if (ws) [ws runProbeAction:1];
+    }];
+    y = [self addActionButton:sv y:y title:@"② 移动抓取" sub:@"向前走 2~3 秒后点击，比对出会动的坐标" primary:NO act:^{
+        if (ws) [ws runProbeAction:2];
+    }];
+    y = [self addActionButton:sv y:y title:@"③ 指针回溯" sub:@"回溯指向候选结构的指针引用" primary:NO act:^{
+        if (ws) [ws runProbeAction:3];
+    }];
+    y = [self addActionButton:sv y:y title:@"环境报告" sub:@"镜像基址 / 设备 / 应用信息" primary:NO act:^{
+        if (ws) [ws runProbeAction:0];
+    }];
+    y = [self addActionButton:sv y:y title:@"复制报告" sub:@"复制到剪贴板，粘贴发给知遥" primary:YES act:^{
+        if (ws) [ws runProbeAction:4];
+    }];
+    y = [self addActionButton:sv y:y title:@"清空报告" sub:@"重新开始一轮抓取" primary:NO act:^{
+        if (ws) [ws runProbeAction:5];
+    }];
+
+    UILabel *status = [self makeLabel:@"状态：空闲" size:10.5 weight:UIFontWeightMedium color:kZYSubText];
+    status.numberOfLines = 0;
+    CGSize sts = [status sizeThatFits:CGSizeMake(w - 8, 90)];
+    status.frame = CGRectMake(4, y, w - 8, MAX(16.0, sts.height));
+    [sv addSubview:status];
+    _probeStatus = status;
+    y += MAX(16.0, sts.height) + 8.0;
+
+    UITextView *tv = [[UITextView alloc] initWithFrame:CGRectMake(0, y, w, 118.0)];
+    tv.backgroundColor = ZYHex(0x000000, 0.42);
+    tv.textColor = ZYHex(0xC8C8D8, 1.0);
+    tv.font = [UIFont monospacedSystemFontOfSize:8.0 weight:UIFontWeightRegular];
+    tv.layer.cornerRadius = 10.0;
+    tv.layer.cornerCurve = kCACornerCurveContinuous;
+    tv.clipsToBounds = YES;
+    tv.editable = NO;
+    tv.selectable = YES;
+    tv.scrollEnabled = YES;
+    tv.textContainerInset = UIEdgeInsetsMake(6, 6, 6, 6);
+    ZYProbe *probe = [ZYProbe shared];
+    tv.text = probe.lastReport.length ? probe.lastReport : @"（尚未生成报告）";
+    [sv addSubview:tv];
+    _probePreview = tv;
+    y += 118.0 + 12.0;
+
+    sv.contentSize = CGSizeMake(w, y);
+}
+
+- (CGFloat)addActionButton:(UIView *)parent y:(CGFloat)y title:(NSString *)title sub:(NSString *)sub primary:(BOOL)primary act:(void (^)(void))act {
+    CGFloat w = parent.bounds.size.width;
+    UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
+    btn.frame = CGRectMake(0, y, w, 46.0);
+    btn.layer.cornerRadius = 13.0;
+    btn.layer.cornerCurve = kCACornerCurveContinuous;
+    btn.backgroundColor = primary ? kZYAccent : kZYCardBg;
+    if (!primary) {
+        btn.layer.borderWidth = 0.5;
+        btn.layer.borderColor = kZYCardLine;
+    }
+    [parent addSubview:btn];
+
+    UILabel *t = [self makeLabel:title
+                            size:13.0
+                          weight:UIFontWeightSemibold
+                           color:(primary ? [UIColor whiteColor] : kZYText)];
+    t.frame = CGRectMake(14, 7, w - 28, 18);
+    t.userInteractionEnabled = NO;
+    [btn addSubview:t];
+
+    UILabel *s = [self makeLabel:sub
+                            size:10.0
+                          weight:UIFontWeightRegular
+                           color:(primary ? ZYHex(0xFFFFFF, 0.82) : kZYSubText)];
+    s.frame = CGRectMake(14, 25, w - 28, 14);
+    s.userInteractionEnabled = NO;
+    [btn addSubview:s];
+
+    [btn addAction:[UIAction actionWithHandler:^(__kindof UIAction * _Nonnull action) {
+        if (act) act();
+    }] forControlEvents:UIControlEventTouchUpInside];
+    return y + 46.0 + 7.0;
+}
+
+- (void)runProbeAction:(NSInteger)which {
+    ZYProbe *probe = [ZYProbe shared];
+    __weak ZYPanelView *weakSelf = self;
+
+    if (which == 4) {   // 复制
+        if (probe.lastReport.length == 0) {
+            if (_probeStatus) _probeStatus.text = @"状态：报告为空，请先执行 ① ②";
+            return;
+        }
+        [UIPasteboard generalPasteboard].string = probe.lastReport;
+        if (_probeStatus) {
+            _probeStatus.text = [NSString stringWithFormat:@"已复制 %ld 字符到剪贴板，直接粘贴发给知遥即可",
+                                 (long)probe.lastReport.length];
+        }
+        return;
+    }
+    if (which == 5) {   // 清空
+        [probe clearReport];
+        if (_probeStatus) _probeStatus.text = @"状态：已清空，可重新开始抓取";
+        if (_probePreview) _probePreview.text = @"（尚未生成报告）";
+        return;
+    }
+    if (probe.busy) {
+        if (_probeStatus) _probeStatus.text = @"状态：正在处理上一个任务，请稍候…";
+        return;
+    }
+
+    if (_probeStatus) {
+        _probeStatus.text = (which == 1) ? @"状态：① 正在扫描内存，请稍候…"
+                           : (which == 2) ? @"状态：② 正在比对位移与字段，请稍候…"
+                           : (which == 3) ? @"状态：③ 正在回溯指针，请稍候…"
+                           : @"状态：正在生成环境报告…";
+    }
+
+    void (^done)(NSString *) = ^(NSString *summary) {
+        ZYPanelView *ss = weakSelf;
+        if (!ss) return;
+        if (ss->_probeStatus) ss->_probeStatus.text = summary ?: @"";
+        if (ss->_probePreview) {
+            ss->_probePreview.text = probe.lastReport.length ? probe.lastReport : @"（尚未生成报告）";
+            [ss->_probePreview setContentOffset:CGPointZero animated:NO];
+        }
+    };
+
+    switch (which) {
+        case 0: [probe environmentReportWithCompletion:done]; break;
+        case 1: [probe takeSnapshotWithCompletion:done]; break;
+        case 2: [probe captureMovedWithCompletion:done]; break;
+        default: [probe pointerTraceWithCompletion:done]; break;
+    }
 }
 
 - (void)buildAboutTab {
