@@ -1,0 +1,50 @@
+name: Inject Dylib Into IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      ipa_url:
+        description: '游戏 IPA 直链（需可被 runner 下载，例如你 Release 里的解密 IPA）'
+        required: true
+      dylib_file_name:
+        description: '注入到 .app 内的 dylib 文件名'
+        required: false
+        default: 'ZhiyaoESP.dylib'
+
+jobs:
+  inject:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install ldid
+        run: brew install ldid || true
+
+      - name: Build dylib
+        run: bash scripts/build.sh
+
+      - name: Sign dylib
+        run: |
+          if command -v ldid >/dev/null 2>&1; then ldid -S ZhiyaoESP.dylib; fi
+
+      - name: Download IPA
+        run: |
+          curl -L --retry 3 --retry-delay 2 -o game.ipa "${{ github.event.inputs.ipa_url }}"
+          ls -lh game.ipa
+
+      - name: Inject dylib & repack
+        run: |
+          OUT="ZhiyaoESP_$(date +%Y%m%d).ipa"
+          python3 scripts/inject_dylib.py game.ipa ZhiyaoESP.dylib "$OUT" \
+            --plist ZYOffsets.plist \
+            --name "@executable_path/${{ github.event.inputs.dylib_file_name }}"
+          echo "OUT=$OUT" >> "$GITHUB_ENV"
+
+      - name: Upload injected IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ZhiyaoESP-ipa
+          path: ZhiyaoESP_*.ipa
+          if-no-files-found: error
+          retention-days: 7
